@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Perfektes Osterei</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #e8f5e9 0%, #e3f2fd 50%, #fce4ec 100%);
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            padding: 20px;
+        }
+
+        .screen.active { display: flex; }
+
+        h1 {
+            font-size: clamp(1.5rem, 5vw, 2.5rem);
+            color: #4a4a4a;
+            text-align: center;
+            margin-bottom: 10px;
+            line-height: 1.3;
+        }
+
+        .subtitle {
+            font-size: clamp(0.9rem, 2.5vw, 1.1rem);
+            color: #888;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            padding: 14px 40px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .btn:hover { transform: scale(1.05); }
+        .btn:active { transform: scale(0.97); }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #81c784, #66bb6a);
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 187, 106, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #ef9a9a, #e57373);
+            color: white;
+            box-shadow: 0 4px 15px rgba(229, 115, 115, 0.4);
+        }
+
+        .btn-download {
+            background: linear-gradient(135deg, #90caf9, #64b5f6);
+            color: white;
+            box-shadow: 0 4px 15px rgba(100, 181, 246, 0.4);
+        }
+
+        #draw-screen {
+            padding: 10px;
+            gap: 10px;
+        }
+
+        .draw-hint {
+            font-size: clamp(1rem, 3vw, 1.4rem);
+            color: #666;
+            font-weight: 500;
+        }
+
+        #draw-canvas {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            cursor: crosshair;
+            touch-action: none;
+            max-width: 100%;
+        }
+
+        #result-screen {
+            gap: 15px;
+            padding: 15px;
+        }
+
+        .score-display {
+            font-size: clamp(3rem, 12vw, 6rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, #66bb6a, #42a5f5);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            line-height: 1.1;
+        }
+
+        .score-label {
+            font-size: clamp(1rem, 3vw, 1.3rem);
+            color: #888;
+            font-weight: 500;
+        }
+
+        .score-message {
+            font-size: clamp(1.1rem, 3vw, 1.5rem);
+            color: #555;
+            font-weight: 600;
+            min-height: 1.5em;
+        }
+
+        #result-canvas {
+            border-radius: 15px;
+            max-width: 90vw;
+            max-height: 40vh;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .start-egg {
+            font-size: clamp(4rem, 15vw, 8rem);
+            margin-bottom: 10px;
+            animation: wobble 2s ease-in-out infinite;
+        }
+
+        @keyframes wobble {
+            0%, 100% { transform: rotate(-3deg); }
+            50% { transform: rotate(3deg); }
+        }
+
+        @keyframes countUp {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .score-display.animate {
+            animation: countUp 0.5s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-screen" class="screen active">
+    <div class="start-egg">🥚</div>
+    <h1>Kannst du ein perfektes Osterei zeichnen?</h1>
+    <p class="subtitle">Zeichne die Form eines Eis mit dem Finger oder der Maus</p>
+    <button class="btn btn-primary" onclick="startDrawing()">Los geht's!</button>
+    <footer style="position:absolute;bottom:12px;font-size:0.75rem;color:#aaa;">Versuch eines Remix von <a href="https://neal.fun/perfect-circle/" style="color:#aaa;text-decoration:underline;" target="_blank" rel="noopener">Can you draw a perfect circle?</a></footer>
+</div>
+
+<div id="draw-screen" class="screen">
+    <p class="draw-hint">Zeichne ein Osterei!</p>
+    <canvas id="draw-canvas"></canvas>
+</div>
+
+<div id="result-screen" class="screen">
+    <div class="score-label">Osterei-Passung</div>
+    <div class="score-display" id="score-display">0%</div>
+    <div class="score-message" id="score-message"></div>
+    <canvas id="result-canvas"></canvas>
+    <button class="btn btn-secondary" onclick="restart()">Nochmal</button>
+</div>
+
+<script>
+// ============================================================
+// Egg math
+// ============================================================
+const EGG_ASYMMETRY = 0.2;
+const EGG_ASPECT = 1.35;
+
+function eggPoint(t, cx, cy, halfW, halfH, c) {
+    const x = cx + halfW * Math.sin(t) * (1 - c * Math.cos(t));
+    const y = cy - halfH * Math.cos(t);
+    return { x, y };
+}
+
+function generateIdealPolarProfile(numSamples) {
+    const halfW = 1;
+    const halfH = halfW * EGG_ASPECT;
+    const c = EGG_ASYMMETRY;
+    const pts = [];
+    const N = 720;
+    for (let i = 0; i < N; i++) {
+        const t = (i / N) * 2 * Math.PI;
+        pts.push(eggPoint(t, 0, 0, halfW, halfH, c));
+    }
+    // centroid
+    let cx = 0, cy = 0;
+    for (const p of pts) { cx += p.x; cy += p.y; }
+    cx /= pts.length; cy /= pts.length;
+
+    // polar from centroid
+    const polar = [];
+    for (const p of pts) {
+        const dx = p.x - cx, dy = p.y - cy;
+        const angle = Math.atan2(dy, dx);
+        const r = Math.sqrt(dx * dx + dy * dy);
+        polar.push({ angle, r });
+    }
+    polar.sort((a, b) => a.angle - b.angle);
+
+    // bin into numSamples bins
+    const binSize = (2 * Math.PI) / numSamples;
+    const bins = new Float64Array(numSamples);
+    const counts = new Float64Array(numSamples);
+    for (const p of polar) {
+        let idx = Math.floor((p.angle + Math.PI) / binSize);
+        if (idx >= numSamples) idx = numSamples - 1;
+        bins[idx] += p.r;
+        counts[idx]++;
+    }
+    for (let i = 0; i < numSamples; i++) {
+        if (counts[i] > 0) bins[i] /= counts[i];
+    }
+    // fill empty bins via interpolation
+    fillEmptyBins(bins, counts);
+    // normalize
+    let avg = 0;
+    for (let i = 0; i < numSamples; i++) avg += bins[i];
+    avg /= numSamples;
+    for (let i = 0; i < numSamples; i++) bins[i] /= avg;
+    return bins;
+}
+
+function fillEmptyBins(bins, counts) {
+    const n = bins.length;
+    for (let i = 0; i < n; i++) {
+        if (counts[i] > 0) continue;
+        // find nearest filled bins
+        let left = -1, right = -1;
+        for (let d = 1; d < n; d++) {
+            if (left < 0 && counts[(i - d + n) % n] > 0) left = (i - d + n) % n;
+            if (right < 0 && counts[(i + d) % n] > 0) right = (i + d) % n;
+            if (left >= 0 && right >= 0) break;
+        }
+        if (left >= 0 && right >= 0) {
+            const dLeft = (i - left + n) % n;
+            const dRight = (right - i + n) % n;
+            const t = dLeft / (dLeft + dRight);
+            bins[i] = bins[left] * (1 - t) + bins[right] * t;
+        }
+    }
+}
+
+const NUM_BINS = 360;
+const idealProfile = generateIdealPolarProfile(NUM_BINS);
+
+// ============================================================
+// Scoring
+// ============================================================
+function resamplePath(points, spacing) {
+    if (points.length < 2) return points;
+    spacing = spacing || 2;
+    const result = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+        const dx = points[i].x - points[i - 1].x;
+        const dy = points[i].y - points[i - 1].y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        const steps = Math.max(1, Math.ceil(d / spacing));
+        for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            result.push({
+                x: points[i - 1].x + dx * t,
+                y: points[i - 1].y + dy * t
+            });
+        }
+    }
+    return result;
+}
+
+function scoreDrawing(rawPoints) {
+    if (rawPoints.length < 20) return { score: 0, angle: 0 };
+
+    // resample so we have dense, evenly-spaced points
+    const points = resamplePath(rawPoints, 2);
+
+    // centroid
+    let cx = 0, cy = 0;
+    for (const p of points) { cx += p.x; cy += p.y; }
+    cx /= points.length; cy /= points.length;
+
+    // polar
+    const binSize = (2 * Math.PI) / NUM_BINS;
+    const bins = new Float64Array(NUM_BINS);
+    const counts = new Float64Array(NUM_BINS);
+    for (const p of points) {
+        const dx = p.x - cx, dy = p.y - cy;
+        const angle = Math.atan2(dy, dx);
+        const r = Math.sqrt(dx * dx + dy * dy);
+        let idx = Math.floor((angle + Math.PI) / binSize);
+        if (idx >= NUM_BINS) idx = NUM_BINS - 1;
+        bins[idx] += r;
+        counts[idx]++;
+    }
+    for (let i = 0; i < NUM_BINS; i++) {
+        if (counts[i] > 0) bins[i] /= counts[i];
+    }
+
+    // check coverage – at least 40% of bins must be filled
+    let filled = 0;
+    for (let i = 0; i < NUM_BINS; i++) if (counts[i] > 0) filled++;
+    if (filled < NUM_BINS * 0.4) return { score: 0, angle: 0 };
+
+    fillEmptyBins(bins, counts);
+
+    // normalize
+    let avg = 0;
+    for (let i = 0; i < NUM_BINS; i++) avg += bins[i];
+    avg /= NUM_BINS;
+    if (avg < 1e-6) return { score: 0, angle: 0 };
+    for (let i = 0; i < NUM_BINS; i++) bins[i] /= avg;
+
+    // compare directly (no rotation – egg must be drawn upright)
+    let error = 0;
+    for (let i = 0; i < NUM_BINS; i++) {
+        const diff = bins[i] - idealProfile[i];
+        error += diff * diff;
+    }
+
+    const rmse = Math.sqrt(error / NUM_BINS);
+    const score = Math.max(0, Math.min(100, Math.round(100 * (1 - rmse * 3.5))));
+    return { score };
+}
+
+// ============================================================
+// Drawing
+// ============================================================
+let drawCanvas, drawCtx;
+let drawnPoints = [];
+let isDrawing = false;
+
+function setupCanvas() {
+    drawCanvas = document.getElementById('draw-canvas');
+    const container = document.getElementById('draw-screen');
+    const maxW = Math.min(window.innerWidth - 20, 600);
+    const maxH = Math.min(window.innerHeight - 80, 700);
+    const size = Math.min(maxW, maxH);
+    const w = size;
+    const h = Math.min(size * 1.1, maxH);
+    drawCanvas.width = w * (window.devicePixelRatio || 1);
+    drawCanvas.height = h * (window.devicePixelRatio || 1);
+    drawCanvas.style.width = w + 'px';
+    drawCanvas.style.height = h + 'px';
+    drawCtx = drawCanvas.getContext('2d');
+    drawCtx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+    drawCtx.lineCap = 'round';
+    drawCtx.lineJoin = 'round';
+    drawCtx.strokeStyle = '#555';
+    drawCtx.lineWidth = 3;
+}
+
+function getPos(e) {
+    const rect = drawCanvas.getBoundingClientRect();
+    const touch = e.touches ? e.touches[0] : e;
+    return {
+        x: touch.clientX - rect.left,
+        y: touch.clientY - rect.top
+    };
+}
+
+function onStart(e) {
+    e.preventDefault();
+    isDrawing = true;
+    drawnPoints = [];
+    drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+    const pos = getPos(e);
+    drawnPoints.push(pos);
+    drawCtx.beginPath();
+    drawCtx.moveTo(pos.x, pos.y);
+}
+
+function onMove(e) {
+    e.preventDefault();
+    if (!isDrawing) return;
+    const pos = getPos(e);
+    drawnPoints.push(pos);
+    drawCtx.lineTo(pos.x, pos.y);
+    drawCtx.stroke();
+    drawCtx.beginPath();
+    drawCtx.moveTo(pos.x, pos.y);
+}
+
+function onEnd(e) {
+    e.preventDefault();
+    if (!isDrawing) return;
+    isDrawing = false;
+    if (drawnPoints.length < 30) return;
+    // auto-close
+    const first = drawnPoints[0];
+    const last = drawnPoints[drawnPoints.length - 1];
+    const dist = Math.sqrt((first.x - last.x) ** 2 + (first.y - last.y) ** 2);
+    if (dist > 5) {
+        const steps = Math.max(5, Math.round(dist / 3));
+        for (let i = 1; i <= steps; i++) {
+            const t = i / steps;
+            drawnPoints.push({
+                x: last.x + (first.x - last.x) * t,
+                y: last.y + (first.y - last.y) * t
+            });
+        }
+    }
+    // draw closing line
+    drawCtx.lineTo(first.x, first.y);
+    drawCtx.stroke();
+
+    setTimeout(() => {
+        const result = scoreDrawing(drawnPoints);
+        showResult(result.score);
+    }, 400);
+}
+
+// ============================================================
+// Screens
+// ============================================================
+function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+}
+
+function startDrawing() {
+    showScreen('draw-screen');
+    setupCanvas();
+    drawCanvas.addEventListener('mousedown', onStart);
+    drawCanvas.addEventListener('mousemove', onMove);
+    drawCanvas.addEventListener('mouseup', onEnd);
+    drawCanvas.addEventListener('mouseleave', onEnd);
+    drawCanvas.addEventListener('touchstart', onStart, { passive: false });
+    drawCanvas.addEventListener('touchmove', onMove, { passive: false });
+    drawCanvas.addEventListener('touchend', onEnd, { passive: false });
+}
+
+function restart() {
+    showScreen('start-screen');
+}
+
+let finalScore = 0;
+
+function showResult(score) {
+    finalScore = score;
+    showScreen('result-screen');
+    const display = document.getElementById('score-display');
+    const msgEl = document.getElementById('score-message');
+    display.classList.remove('animate');
+    void display.offsetWidth;
+    display.classList.add('animate');
+
+    // animate score
+    let current = 0;
+    const duration = 1200;
+    const start = performance.now();
+    function tick(now) {
+        const elapsed = now - start;
+        const t = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - t, 3);
+        current = Math.round(eased * score);
+        display.textContent = current + '%';
+        if (t < 1) requestAnimationFrame(tick);
+        else {
+            display.textContent = score + '%';
+            msgEl.textContent = getMessage(score);
+        }
+    }
+    requestAnimationFrame(tick);
+
+    drawDecoratedEgg(score);
+}
+
+function getMessage(score) {
+    if (score >= 97) return 'Absolut perfekt! Ein Meisterwerk!';
+    if (score >= 90) return 'Wow, fast perfekt!';
+    if (score >= 80) return 'Sehr schön!';
+    if (score >= 65) return 'Gut gemacht!';
+    if (score >= 45) return 'Nicht schlecht!';
+    if (score >= 25) return 'Da geht noch was ...';
+    return 'Übung macht den Meister!';
+}
+
+// ============================================================
+// Decorated egg rendering (uses the actual drawn shape)
+// ============================================================
+function smoothPoints(pts, iterations) {
+    let arr = pts.slice();
+    for (let iter = 0; iter < iterations; iter++) {
+        const next = [arr[0]];
+        for (let i = 1; i < arr.length - 1; i++) {
+            next.push({
+                x: arr[i].x * 0.5 + (arr[i - 1].x + arr[i + 1].x) * 0.25,
+                y: arr[i].y * 0.5 + (arr[i - 1].y + arr[i + 1].y) * 0.25
+            });
+        }
+        next.push(arr[arr.length - 1]);
+        arr = next;
+    }
+    return arr;
+}
+
+function drawDecoratedEgg(score) {
+    const canvas = document.getElementById('result-canvas');
+    const W = 400, H = 520;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = Math.min(W, window.innerWidth * 0.7) + 'px';
+    canvas.style.height = Math.min(H, window.innerWidth * 0.7 * H / W) + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    // smooth the drawn points for a nicer look
+    const smoothed = smoothPoints(drawnPoints, 5);
+
+    // find bounding box of drawn shape
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of smoothed) {
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+    const srcW = maxX - minX || 1;
+    const srcH = maxY - minY || 1;
+
+    // scale to fit canvas with padding
+    const pad = 35;
+    const scale = Math.min((W - 2 * pad) / srcW, (H - 2 * pad) / srcH);
+    const offX = (W - srcW * scale) / 2 - minX * scale;
+    const offY = (H - srcH * scale) / 2 - minY * scale;
+
+    const scaled = smoothed.map(p => ({
+        x: p.x * scale + offX,
+        y: p.y * scale + offY
+    }));
+
+    // bounding box of scaled shape
+    let sMinX = Infinity, sMaxX = -Infinity, sMinY = Infinity, sMaxY = -Infinity;
+    for (const p of scaled) {
+        sMinX = Math.min(sMinX, p.x); sMaxX = Math.max(sMaxX, p.x);
+        sMinY = Math.min(sMinY, p.y); sMaxY = Math.max(sMaxY, p.y);
+    }
+    const sCx = (sMinX + sMaxX) / 2;
+    const sCy = (sMinY + sMaxY) / 2;
+    const sHalfW = (sMaxX - sMinX) / 2;
+    const sHalfH = (sMaxY - sMinY) / 2;
+
+    // helper: trace the user's drawn outline as a path
+    function userPath() {
+        ctx.beginPath();
+        ctx.moveTo(scaled[0].x, scaled[0].y);
+        for (let i = 1; i < scaled.length; i++) {
+            ctx.lineTo(scaled[i].x, scaled[i].y);
+        }
+        ctx.closePath();
+    }
+
+    // helper: find left/right extent of the shape at a given y
+    function widthAtY(y) {
+        const tolerance = sHalfH * 0.04;
+        let left = Infinity, right = -Infinity;
+        for (const p of scaled) {
+            if (Math.abs(p.y - y) < tolerance) {
+                left = Math.min(left, p.x);
+                right = Math.max(right, p.x);
+            }
+        }
+        if (left === Infinity) return null;
+        return { left, right, cx: (left + right) / 2, w: (right - left) / 2 };
+    }
+
+    // shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.15)';
+    ctx.shadowBlur = 25;
+    ctx.shadowOffsetY = 10;
+    userPath();
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.restore();
+
+    // clip to drawn shape
+    ctx.save();
+    userPath();
+    ctx.clip();
+
+    // base color
+    const palette = getEggPalette(score);
+    const grad = ctx.createLinearGradient(sMinX, sMinY, sMaxX, sMaxY);
+    grad.addColorStop(0, palette.base1);
+    grad.addColorStop(1, palette.base2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // decorations
+    if (score >= 30) paintStripes(ctx, sCx, sCy, sHalfW, sHalfH, widthAtY, score, palette);
+    if (score >= 55) paintDots(ctx, sCx, sCy, sHalfW, sHalfH, widthAtY, score, palette);
+    if (score >= 72) paintZigzag(ctx, sCx, sCy, sHalfW, sHalfH, widthAtY, score, palette);
+    if (score >= 85) paintFlowers(ctx, sCx, sCy, sHalfW, sHalfH, score, palette);
+    if (score >= 95) paintStars(ctx, sCx, sCy, sHalfW, sHalfH, palette);
+
+    // sheen / highlight
+    const sheen = ctx.createRadialGradient(sCx - sHalfW * 0.3, sCy - sHalfH * 0.35, 5, sCx, sCy, sHalfH);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.35)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.restore();
+
+    // outline
+    userPath();
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+}
+
+function getEggPalette(score) {
+    if (score >= 95) return {
+        base1: '#fff8e1', base2: '#ffe082',
+        stripe: '#ffb300', stripe2: '#ff8f00',
+        dots: '#e65100', zigzag: '#f44336',
+        flower1: '#e91e63', flower2: '#9c27b0',
+        star: '#ffd700', outline: '#bf8f00'
+    };
+    if (score >= 85) return {
+        base1: '#f3e5f5', base2: '#ce93d8',
+        stripe: '#ab47bc', stripe2: '#7b1fa2',
+        dots: '#4a148c', zigzag: '#ea80fc',
+        flower1: '#f48fb1', flower2: '#7c4dff',
+        outline: '#6a1b9a'
+    };
+    if (score >= 72) return {
+        base1: '#e8f5e9', base2: '#81c784',
+        stripe: '#43a047', stripe2: '#2e7d32',
+        dots: '#1b5e20', zigzag: '#66bb6a',
+        flower1: '#ffb74d', flower2: '#ef5350',
+        outline: '#2e7d32'
+    };
+    if (score >= 55) return {
+        base1: '#e3f2fd', base2: '#90caf9',
+        stripe: '#42a5f5', stripe2: '#1e88e5',
+        dots: '#0d47a1', outline: '#1565c0'
+    };
+    if (score >= 30) return {
+        base1: '#fff3e0', base2: '#ffcc80',
+        stripe: '#ff9800', stripe2: '#f57c00',
+        outline: '#e65100'
+    };
+    return {
+        base1: '#fafafa', base2: '#e0e0e0',
+        outline: '#999'
+    };
+}
+
+function paintStripes(ctx, cx, cy, halfW, halfH, widthAtY, score, palette) {
+    const numStripes = score >= 72 ? 7 : score >= 55 ? 5 : 3;
+    const stripeH = (halfH * 2) / (numStripes * 2 + 2);
+    ctx.lineWidth = stripeH * 0.6;
+
+    for (let i = 0; i < numStripes; i++) {
+        const y = cy - halfH + stripeH * (2 * i + 2);
+        const span = widthAtY(y);
+        if (!span) continue;
+        ctx.beginPath();
+        ctx.moveTo(span.left, y);
+        ctx.lineTo(span.right, y);
+        ctx.strokeStyle = i % 2 === 0 ? palette.stripe : (palette.stripe2 || palette.stripe);
+        ctx.globalAlpha = 0.5;
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function paintDots(ctx, cx, cy, halfW, halfH, widthAtY, score, palette) {
+    const numRows = score >= 72 ? 5 : 3;
+    const dotR = score >= 85 ? 6 : 5;
+    for (let row = 0; row < numRows; row++) {
+        const y = cy - halfH * 0.6 + (halfH * 1.2) / numRows * (row + 0.5);
+        const span = widthAtY(y);
+        if (!span) continue;
+        const w = span.w * 0.75;
+        const numDots = Math.max(2, Math.round(w / 25));
+        for (let d = 0; d < numDots; d++) {
+            const x = span.cx - w + (2 * w) / numDots * (d + 0.5);
+            ctx.beginPath();
+            ctx.arc(x, y, dotR, 0, Math.PI * 2);
+            ctx.fillStyle = palette.dots;
+            ctx.globalAlpha = 0.6;
+            ctx.fill();
+        }
+    }
+    ctx.globalAlpha = 1;
+}
+
+function paintZigzag(ctx, cx, cy, halfW, halfH, widthAtY, score, palette) {
+    const rows = score >= 85 ? 3 : 2;
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = palette.zigzag;
+    ctx.globalAlpha = 0.6;
+
+    for (let row = 0; row < rows; row++) {
+        const baseY = cy - halfH * 0.5 + halfH * row / (rows - 0.5);
+        const span = widthAtY(baseY);
+        if (!span) continue;
+        const w = span.w * 0.85;
+        const teeth = 8 + row * 2;
+        const toothW = (2 * w) / teeth;
+        const toothH = Math.min(10, halfH * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(span.cx - w, baseY);
+        for (let t = 0; t < teeth; t++) {
+            const x1 = span.cx - w + toothW * (t + 0.5);
+            const y1 = baseY + (t % 2 === 0 ? -toothH : toothH);
+            ctx.lineTo(x1, y1);
+        }
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function paintFlowers(ctx, cx, cy, halfW, halfH, score, palette) {
+    const positions = [
+        { x: cx - halfW * 0.25, y: cy - halfH * 0.2 },
+        { x: cx + halfW * 0.3, y: cy + halfH * 0.15 },
+        { x: cx, y: cy + halfH * 0.45 },
+        { x: cx - halfW * 0.2, y: cy + halfH * 0.35 },
+        { x: cx + halfW * 0.2, y: cy - halfH * 0.35 },
+    ];
+    const numFlowers = score >= 95 ? 5 : 3;
+    const petalR = Math.min(8, halfW * 0.07);
+    for (let i = 0; i < numFlowers; i++) {
+        const p = positions[i];
+        ctx.globalAlpha = 0.7;
+        for (let j = 0; j < 5; j++) {
+            const a = (j / 5) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(p.x + Math.cos(a) * petalR, p.y + Math.sin(a) * petalR, petalR * 0.7, 0, Math.PI * 2);
+            ctx.fillStyle = palette.flower1;
+            ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, petalR * 0.6, 0, Math.PI * 2);
+        ctx.fillStyle = palette.flower2;
+        ctx.globalAlpha = 0.9;
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function paintStars(ctx, cx, cy, halfW, halfH, palette) {
+    const positions = [
+        { x: cx, y: cy - halfH * 0.5, s: halfW * 0.09 },
+        { x: cx - halfW * 0.4, y: cy - halfH * 0.05, s: halfW * 0.07 },
+        { x: cx + halfW * 0.4, y: cy + halfH * 0.05, s: halfW * 0.07 },
+        { x: cx - halfW * 0.2, y: cy + halfH * 0.5, s: halfW * 0.08 },
+        { x: cx + halfW * 0.25, y: cy + halfH * 0.4, s: halfW * 0.08 },
+    ];
+    ctx.fillStyle = palette.star;
+    ctx.globalAlpha = 0.8;
+    for (const s of positions) {
+        drawStar(ctx, s.x, s.y, 5, s.s, s.s * 0.45);
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawStar(ctx, cx, cy, spikes, outerR, innerR) {
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+}
+
+// ============================================================
+// Download
+// ============================================================
+function downloadEgg() {
+    const canvas = document.getElementById('result-canvas');
+    canvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `osterei-${finalScore}prozent.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
+}
+</script>
+</body>
+</html>

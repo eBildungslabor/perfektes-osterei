@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Osterei – 100%</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #e8f5e9 0%, #e3f2fd 50%, #fce4ec 100%);
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            padding: 20px;
+        }
+        h1 { font-size: 1.4rem; color: #4a4a4a; text-align: center; }
+        .score { font-size: 4rem; font-weight: 800; background: linear-gradient(135deg,#66bb6a,#42a5f5); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .msg { color: #888; font-size: 1.1rem; }
+        canvas { max-width: 90vw; max-height: 50vh; }
+        a { color: #888; font-size: 0.9rem; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Beispiel-Osterei</h1>
+    <div class="score">100%</div>
+    <div class="msg">Absolut perfekt! Ein Meisterwerk!</div>
+    <canvas id="c"></canvas>
+    <a href="index.html">Selbst zeichnen</a>
+<script>
+const SCORE = 100;
+
+// generate a wobbly egg shape (25% quality = lots of noise)
+function generateEgg(noise) {
+    const pts = [];
+    const N = 200;
+    const A = 100, B = 140, c = 0.2;
+    const cx = 200, cy = 220;
+    const seed = 42;
+    function seededRand(i) {
+        let x = Math.sin(seed + i * 127.1) * 43758.5453;
+        return x - Math.floor(x);
+    }
+    for (let i = 0; i < N; i++) {
+        const t = (i / N) * 2 * Math.PI;
+        const nx = (seededRand(i) - 0.5) * 2 * noise;
+        const ny = (seededRand(i + 1000) - 0.5) * 2 * noise;
+        pts.push({
+            x: cx + A * Math.sin(t) * (1 - c * Math.cos(t)) + nx,
+            y: cy - B * Math.cos(t) + ny
+        });
+    }
+    return pts;
+}
+
+// --- decoration code (same as index.html) ---
+function smoothPoints(pts, iterations) {
+    let arr = pts.slice();
+    for (let iter = 0; iter < iterations; iter++) {
+        const next = [arr[0]];
+        for (let i = 1; i < arr.length - 1; i++) {
+            next.push({
+                x: arr[i].x * 0.5 + (arr[i-1].x + arr[i+1].x) * 0.25,
+                y: arr[i].y * 0.5 + (arr[i-1].y + arr[i+1].y) * 0.25
+            });
+        }
+        next.push(arr[arr.length - 1]);
+        arr = next;
+    }
+    return arr;
+}
+
+function getEggPalette(score) {
+    if (score >= 95) return { base1:'#fff8e1',base2:'#ffe082',stripe:'#ffb300',stripe2:'#ff8f00',dots:'#e65100',zigzag:'#f44336',flower1:'#e91e63',flower2:'#9c27b0',star:'#ffd700',outline:'#bf8f00' };
+    if (score >= 85) return { base1:'#f3e5f5',base2:'#ce93d8',stripe:'#ab47bc',stripe2:'#7b1fa2',dots:'#4a148c',zigzag:'#ea80fc',flower1:'#f48fb1',flower2:'#7c4dff',outline:'#6a1b9a' };
+    if (score >= 72) return { base1:'#e8f5e9',base2:'#81c784',stripe:'#43a047',stripe2:'#2e7d32',dots:'#1b5e20',zigzag:'#66bb6a',flower1:'#ffb74d',flower2:'#ef5350',outline:'#2e7d32' };
+    if (score >= 55) return { base1:'#e3f2fd',base2:'#90caf9',stripe:'#42a5f5',stripe2:'#1e88e5',dots:'#0d47a1',outline:'#1565c0' };
+    if (score >= 30) return { base1:'#fff3e0',base2:'#ffcc80',stripe:'#ff9800',stripe2:'#f57c00',outline:'#e65100' };
+    return { base1:'#fafafa',base2:'#e0e0e0',outline:'#999' };
+}
+
+function paintStripes(ctx, cx, cy, halfW, halfH, widthAtY, score, palette) {
+    const n = score >= 72 ? 7 : score >= 55 ? 5 : 3;
+    const h = (halfH*2)/(n*2+2);
+    ctx.lineWidth = h*0.6;
+    for (let i=0;i<n;i++) {
+        const y = cy-halfH+h*(2*i+2);
+        const s = widthAtY(y); if (!s) continue;
+        ctx.beginPath(); ctx.moveTo(s.left,y); ctx.lineTo(s.right,y);
+        ctx.strokeStyle = i%2===0 ? palette.stripe : (palette.stripe2||palette.stripe);
+        ctx.globalAlpha=0.5; ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+}
+
+function paintDots(ctx, cx, cy, halfW, halfH, widthAtY, score, palette) {
+    const rows = score >= 72 ? 5 : 3, dotR = score >= 85 ? 6 : 5;
+    for (let r=0;r<rows;r++) {
+        const y = cy-halfH*0.6+(halfH*1.2)/rows*(r+0.5);
+        const s = widthAtY(y); if (!s) continue;
+        const w = s.w*0.75, nd = Math.max(2,Math.round(w/25));
+        for (let d=0;d<nd;d++) {
+            ctx.beginPath(); ctx.arc(s.cx-w+(2*w)/nd*(d+0.5),y,dotR,0,Math.PI*2);
+            ctx.fillStyle=palette.dots; ctx.globalAlpha=0.6; ctx.fill();
+        }
+    }
+    ctx.globalAlpha=1;
+}
+
+function paintZigzag(ctx, cx, cy, halfW, halfH, widthAtY, score, palette) {
+    const rows = score >= 85 ? 3 : 2;
+    ctx.lineWidth=2.5; ctx.strokeStyle=palette.zigzag; ctx.globalAlpha=0.6;
+    for (let r=0;r<rows;r++) {
+        const by = cy-halfH*0.5+halfH*r/(rows-0.5);
+        const s = widthAtY(by); if (!s) continue;
+        const w=s.w*0.85, teeth=8+r*2, tw=(2*w)/teeth, th=Math.min(10,halfH*0.06);
+        ctx.beginPath(); ctx.moveTo(s.cx-w,by);
+        for (let t=0;t<teeth;t++) ctx.lineTo(s.cx-w+tw*(t+0.5),by+(t%2===0?-th:th));
+        ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+}
+
+function paintFlowers(ctx, cx, cy, halfW, halfH, score, palette) {
+    const pos = [{x:cx-halfW*0.25,y:cy-halfH*0.2},{x:cx+halfW*0.3,y:cy+halfH*0.15},{x:cx,y:cy+halfH*0.45},{x:cx-halfW*0.2,y:cy+halfH*0.35},{x:cx+halfW*0.2,y:cy-halfH*0.35}];
+    const n = score >= 95 ? 5 : 3, pR = Math.min(8,halfW*0.07);
+    for (let i=0;i<n;i++) { const p=pos[i]; ctx.globalAlpha=0.7;
+        for (let j=0;j<5;j++) { const a=(j/5)*Math.PI*2; ctx.beginPath(); ctx.arc(p.x+Math.cos(a)*pR,p.y+Math.sin(a)*pR,pR*0.7,0,Math.PI*2); ctx.fillStyle=palette.flower1; ctx.fill(); }
+        ctx.beginPath(); ctx.arc(p.x,p.y,pR*0.6,0,Math.PI*2); ctx.fillStyle=palette.flower2; ctx.globalAlpha=0.9; ctx.fill();
+    }
+    ctx.globalAlpha=1;
+}
+
+function paintStars(ctx, cx, cy, halfW, halfH, palette) {
+    const pos = [{x:cx,y:cy-halfH*0.5,s:halfW*0.09},{x:cx-halfW*0.4,y:cy-halfH*0.05,s:halfW*0.07},{x:cx+halfW*0.4,y:cy+halfH*0.05,s:halfW*0.07},{x:cx-halfW*0.2,y:cy+halfH*0.5,s:halfW*0.08},{x:cx+halfW*0.25,y:cy+halfH*0.4,s:halfW*0.08}];
+    ctx.fillStyle=palette.star; ctx.globalAlpha=0.8;
+    for (const s of pos) { ctx.beginPath();
+        for (let i=0;i<10;i++) { const r=i%2===0?s.s:s.s*0.45, a=(i/10)*Math.PI*2-Math.PI/2; ctx.lineTo(s.x+Math.cos(a)*r,s.y+Math.sin(a)*r); }
+        ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+}
+
+function render() {
+    const drawnPoints = generateEgg(0);
+    const canvas = document.getElementById('c');
+    const W = 400, H = 520, dpr = window.devicePixelRatio || 1;
+    canvas.width = W*dpr; canvas.height = H*dpr;
+    canvas.style.width = Math.min(W, window.innerWidth*0.8)+'px';
+    canvas.style.height = Math.min(H, window.innerWidth*0.8*H/W)+'px';
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr,dpr);
+
+    const smoothed = smoothPoints(drawnPoints, 5);
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+    for (const p of smoothed) { minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y); }
+    const srcW=maxX-minX||1, srcH=maxY-minY||1;
+    const pad=35, scale=Math.min((W-2*pad)/srcW,(H-2*pad)/srcH);
+    const offX=(W-srcW*scale)/2-minX*scale, offY=(H-srcH*scale)/2-minY*scale;
+    const scaled = smoothed.map(p=>({x:p.x*scale+offX,y:p.y*scale+offY}));
+
+    let sMinX=Infinity,sMaxX=-Infinity,sMinY=Infinity,sMaxY=-Infinity;
+    for (const p of scaled) { sMinX=Math.min(sMinX,p.x);sMaxX=Math.max(sMaxX,p.x);sMinY=Math.min(sMinY,p.y);sMaxY=Math.max(sMaxY,p.y); }
+    const sCx=(sMinX+sMaxX)/2, sCy=(sMinY+sMaxY)/2, sHalfW=(sMaxX-sMinX)/2, sHalfH=(sMaxY-sMinY)/2;
+
+    function userPath() { ctx.beginPath(); ctx.moveTo(scaled[0].x,scaled[0].y); for(let i=1;i<scaled.length;i++) ctx.lineTo(scaled[i].x,scaled[i].y); ctx.closePath(); }
+    function widthAtY(y) { const tol=sHalfH*0.04; let l=Infinity,r=-Infinity; for(const p of scaled) if(Math.abs(p.y-y)<tol){l=Math.min(l,p.x);r=Math.max(r,p.x);} if(l===Infinity) return null; return {left:l,right:r,cx:(l+r)/2,w:(r-l)/2}; }
+
+    ctx.save(); ctx.shadowColor='rgba(0,0,0,0.15)'; ctx.shadowBlur=25; ctx.shadowOffsetY=10; userPath(); ctx.fillStyle='#fff'; ctx.fill(); ctx.restore();
+    ctx.save(); userPath(); ctx.clip();
+    const palette = getEggPalette(SCORE);
+    const grad = ctx.createLinearGradient(sMinX,sMinY,sMaxX,sMaxY); grad.addColorStop(0,palette.base1); grad.addColorStop(1,palette.base2);
+    ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+    if (SCORE>=30) paintStripes(ctx,sCx,sCy,sHalfW,sHalfH,widthAtY,SCORE,palette);
+    if (SCORE>=55) paintDots(ctx,sCx,sCy,sHalfW,sHalfH,widthAtY,SCORE,palette);
+    if (SCORE>=72) paintZigzag(ctx,sCx,sCy,sHalfW,sHalfH,widthAtY,SCORE,palette);
+    if (SCORE>=85) paintFlowers(ctx,sCx,sCy,sHalfW,sHalfH,SCORE,palette);
+    if (SCORE>=95) paintStars(ctx,sCx,sCy,sHalfW,sHalfH,palette);
+    const sheen=ctx.createRadialGradient(sCx-sHalfW*0.3,sCy-sHalfH*0.35,5,sCx,sCy,sHalfH); sheen.addColorStop(0,'rgba(255,255,255,0.35)'); sheen.addColorStop(0.5,'rgba(255,255,255,0.05)'); sheen.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=sheen; ctx.fillRect(0,0,W,H);
+    ctx.restore();
+    userPath(); ctx.strokeStyle=palette.outline; ctx.lineWidth=3; ctx.stroke();
+}
+render();
+</script>
+</body>
+</html>
